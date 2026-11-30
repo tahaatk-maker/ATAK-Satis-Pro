@@ -5,9 +5,24 @@
 set -u
 
 APP=""
-for d in /root/atak-v10 /root/atakhome-platform /root/atak-finans; do
-  [ -f "$d/tools/katalog-senkron.js" ] && APP="$d" && break
-done
+# Once pm2'deki "atak" surecinin klasorune bak, sonra bilinen yollari tara
+if command -v pm2 >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  PM_CWD=$(pm2 jlist 2>/dev/null | python3 -c '
+import sys,json
+try:
+  d=json.load(sys.stdin)
+  p=next((x for x in d if x.get("name")=="atak"),None)
+  print((p or {}).get("pm2_env",{}).get("pm_cwd","") if p else "")
+except Exception:
+  print("")
+' 2>/dev/null)
+  [ -n "${PM_CWD:-}" ] && [ -f "$PM_CWD/tools/katalog-senkron.js" ] && APP="$PM_CWD"
+fi
+if [ -z "$APP" ]; then
+  for d in /root/atak-v10 /root/atakhome-platform /root/atak-finans; do
+    [ -f "$d/tools/katalog-senkron.js" ] && APP="$d" && break
+  done
+fi
 if [ -z "$APP" ]; then
   echo "HATA: tools/katalog-senkron.js bulunamadi. Once guncel surumu deploy edin."
   exit 1
@@ -73,4 +88,4 @@ for(const s of cs.catalogSummary())console.log(\` \${s.label}: \${s.count} urun 
 
 echo
 echo "Katalogu kapatmak icin:  crontab -l | grep -v katalog-senkron.js | crontab -"
-echo "Vitrin ucu:              curl -s http://127.0.0.1:3000/web-api/public/catalog/summary"
+echo "Vitrin ucu:              curl -s http://127.0.0.1:3100/web-api/public/catalog/summary"
