@@ -2,15 +2,17 @@
   'use strict';
 
   var WA = '905433585060';
-  var API = '/web-api/public';
+  var LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  var API_BASE = LOCAL ? 'http://127.0.0.1:3300' : 'https://panel.atakhome.com.tr';
+  var API = API_BASE + '/web-api/public/catalog?per=8';
 
   var CATS = [
-    { key: 'beyaz-esya', name: 'Beyaz Eşya', desc: 'Buzdolabı, çamaşır, bulaşık', img: '/img/cam-ceyiz.jpg' },
-    { key: 'mobilya', name: 'Mobilya', desc: 'Oturma grubu, yatak odası', img: '/img/urun-kanepe.jpg' },
-    { key: 'klima', name: 'Klima', desc: 'Montaj dahil kurulum', img: '/img/cam-klima.jpg' },
-    { key: 'tv-elektronik', name: 'TV & Elektronik', desc: '4K televizyon, ses sistemi', img: '/img/cam-tv.jpg' },
-    { key: 'ceyiz', name: 'Çeyiz Paketleri', desc: 'Beyaz eşya + mobilya birlikte', img: '/img/hero.jpg' },
-    { key: 'kucuk-ev-aletleri', name: 'Küçük Ev Aletleri', desc: 'Mutfak ve kişisel bakım', img: '/img/urun-klima.jpg' }
+    { key: 'beyaz-esya', cat: 'buzdolabi', name: 'Beyaz Eşya', desc: 'Buzdolabı, çamaşır, bulaşık', img: '/img/cam-ceyiz.jpg' },
+    { key: 'mobilya', cat: 'oturma-grubu', name: 'Mobilya', desc: 'Oturma grubu, yatak odası', img: '/img/urun-kanepe.jpg' },
+    { key: 'klima', cat: 'klima', name: 'Klima', desc: 'Montaj dahil kurulum', img: '/img/cam-klima.jpg' },
+    { key: 'tv-elektronik', cat: 'tv-elektronik', name: 'TV & Elektronik', desc: '4K televizyon, ses sistemi', img: '/img/cam-tv.jpg' },
+    { key: 'ceyiz', cat: 'yatak-odasi', name: 'Çeyiz Paketleri', desc: 'Beyaz eşya + mobilya birlikte', img: '/img/hero.jpg' },
+    { key: 'kucuk-ev-aletleri', cat: 'kucuk-ev-aletleri', name: 'Küçük Ev Aletleri', desc: 'Mutfak ve kişisel bakım', img: '/img/urun-klima.jpg' }
   ];
 
   var SHOWCASE = [
@@ -36,9 +38,9 @@
 
   function renderCats() {
     document.getElementById('catGrid').innerHTML = CATS.map(function (c) {
-      return '<a class="cat" href="' + esc(waLink(c.name)) + '" target="_blank" rel="noopener">' +
+      return '<a class="cat" href="/urunler.html?cat=' + encodeURIComponent(c.cat || '') + '">' +
         '<img src="' + esc(c.img) + '" alt="" loading="lazy">' +
-        '<div class="cat-in"><b>' + esc(c.name) + '</b><span>' + esc(c.desc) + '</span><i>Fiyat sor →</i></div></a>';
+        '<div class="cat-in"><b>' + esc(c.name) + '</b><span>' + esc(c.desc) + '</span><i>Ürünleri gör →</i></div></a>';
     }).join('');
   }
 
@@ -61,23 +63,17 @@
     document.getElementById('prodGrid').innerHTML = list.map(card).join('');
   }
 
-  // Panelden gelen ürünlerden yalnızca fotoğrafı olanlar siteye çıkar;
-  // fotoğrafsız 400+ stok kaydı vitrini bozmasın.
+  // Marka kataloğu (Beko / İstikbal) panelden gelir; yalnızca fotoğrafı olanlar vitrine çıkar.
   function fromApi(data) {
-    var products = (data && data.products) || [];
-    return products
-      .filter(function (p) { return p.image || (p.images && p.images[0]); })
-      .sort(function (a, b) { return (b.featured ? 1 : 0) - (a.featured ? 1 : 0); })
-      .slice(0, 8)
-      .map(function (p) {
-        return {
-          name: p.name || 'Ürün',
-          brand: p.brand || '',
-          meta: p.code || '',
-          img: p.image || p.images[0],
-          price: Number(p.salePrice || p.cashPrice || p.listPrice || 0)
-        };
-      });
+    return ((data && data.items) || []).slice(0, 8).map(function (p) {
+      return {
+        name: p.name || 'Ürün',
+        brand: p.brand || '',
+        meta: '',
+        img: p.image,
+        price: Number(p.price || 0)
+      };
+    });
   }
 
   renderCats();
