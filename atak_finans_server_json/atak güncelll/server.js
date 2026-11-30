@@ -40,6 +40,7 @@ const purchaseCsv = require('./lib/purchase-csv');
 const istikbalCategory = require('./lib/istikbal-category');
 const sessionActor = require('./lib/session-actor');
 const stockDecrease = require('./lib/stock-decrease');
+const catalogSync = require('./lib/catalog-sync');
 
 const app = express();
 const ROOT = __dirname;
@@ -2069,8 +2070,8 @@ app.get('/health',(req,res)=>{
   res.json({
     ok:true,
     service:'atakhome-erp-v2',
-    version:'6.3.276-okta-pass',
-    build:'fix-v279',
+    version:'6.3.279-marka-katalog',
+    build:'fix-v282',
     ownerOnly:ownerOnlyEnabled(),
     storeOk:storeFileSize(STORE_PATH)>=200,
     productCount,
@@ -2134,6 +2135,62 @@ app.get('/web-api/public',(req,res)=>{ const s=readStore(); res.json({settings:{
   siteName:s.settings.siteName,tagline:s.settings.tagline,whatsapp:s.settings.whatsapp,
   phone:s.settings.phone,email:s.settings.email,address:s.settings.address
 },categories:s.categories.filter(c=>c.active).sort((a,b)=>a.sort-b.sort),products:s.products.filter(p=>p.active).map(publicProduct),campaigns:s.campaigns.filter(isCampaignLive).sort((a,b)=>a.sort-b.sort),banners:s.banners.filter(b=>b.active).sort((a,b)=>a.sort-b.sort)}); });
+// Marka kataloğu (İstikbal / Beko) — vitrin sitesi başka alan adından okuduğu için CORS'a açık
+app.use('/web-api/public/catalog',(req,res,next)=>{
+  res.setHeader('Access-Control-Allow-Origin','*');
+  res.setHeader('Access-Control-Allow-Methods','GET,OPTIONS');
+  res.setHeader('Cache-Control','public, max-age=300');
+  if(req.method==='OPTIONS')return res.sendStatus(204);
+  next();
+});
+app.get('/web-api/public/catalog',(req,res)=>{
+  try{
+    res.json({ok:true,...catalogSync.listCatalog({
+      source:String(req.query.source||''),category:String(req.query.cat||''),q:String(req.query.q||''),
+      page:req.query.page,per:req.query.per,onlyPriced:String(req.query.priced||'')==='1'
+    })});
+  }catch(e){res.status(500).json({ok:false,error:e.message})}
+});
+app.get('/web-api/public/catalog/summary',(req,res)=>{
+  try{res.json({ok:true,sources:catalogSync.catalogSummary()})}
+  catch(e){res.status(500).json({ok:false,error:e.message})}
+});
+app.get('/web-api/admin/catalog-sync/status',requireAdmin,(req,res)=>{
+  const s=readStore();
+  res.json({ok:true,state:s.catalogSyncState||{running:false},sources:catalogSync.catalogSummary()});
+});
+app.post('/web-api/admin/catalog-sync/start',requireAdmin,(req,res)=>{
+  const s=readStore();
+  if(s.catalogSyncState?.running)return res.status(409).json({error:'Katalog senkronizasyonu zaten çalışıyor'});
+  const source=String(req.body?.source||'istikbal');
+  if(!catalogSync.SOURCES[source])return res.status(400).json({error:'Geçersiz kaynak'});
+  const opts={
+    limit:Number(req.body?.limit||300),
+    delayMs:Number(req.body?.delayMs||0)||undefined,
+    maxSitemaps:Number(req.body?.maxSitemaps||0)||undefined,
+    rotate:req.body?.rotate===true,
+    detail:req.body?.detail!==false
+  };
+  s.catalogSyncState={running:true,source,startedAt:new Date().toISOString(),log:[]};
+  writeStore(s);
+  res.status(202).json({ok:true,message:`${catalogSync.SOURCES[source].label} kataloğu güncelleniyor`});
+  setImmediate(async()=>{
+    const lines=[];
+    const log=m=>{lines.push(`${new Date().toISOString()} ${m}`);console.log('[KATALOG]',source,m)};
+    try{
+      const stats=await catalogSync.syncSource(source,{...opts,log});
+      const cur=readStore();
+      cur.catalogSyncState={running:false,source,finishedAt:new Date().toISOString(),stats,log:lines.slice(-40)};
+      writeStore(cur);
+    }catch(e){
+      console.error('[KATALOG HATA]',e);
+      const cur=readStore();
+      cur.catalogSyncState={running:false,source,finishedAt:new Date().toISOString(),error:e.message,log:lines.slice(-40)};
+      writeStore(cur);
+    }
+  });
+});
+
 app.post('/web-api/admin/site-settings',requireAdmin,(req,res)=>{
   const s=readStore(),x=req.body||{};
   s.settings=s.settings||{};

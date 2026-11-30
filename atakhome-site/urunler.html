@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ürünler · Atak Home</title>
+<meta name="description" content="Beko beyaz eşya, İstikbal mobilya ve yatak ürünleri. Sarıyer showroomdan fiyat alın.">
+<meta name="theme-color" content="#0a2748">
+<link rel="icon" href="/img/atak-header-logo.svg">
+<link rel="stylesheet" href="/site.css?v=1">
+<link rel="stylesheet" href="/katalog.css?v=1">
+</head>
+<body>
+
+<header class="hdr" id="hdr">
+  <div class="wrap hdr-in">
+    <a class="logo" href="/" aria-label="Atak Home ana sayfa">
+      <img src="/img/atak-header-logo.svg" alt="Atak Pazarlama" width="168" height="48">
+    </a>
+    <nav class="hdr-nav" aria-label="Bölümler">
+      <a href="/#kategoriler">Kategoriler</a>
+      <a href="/urunler.html">Ürünler</a>
+      <a href="/#odeme">Ödeme</a>
+      <a href="/#iletisim">İletişim</a>
+    </nav>
+    <div class="hdr-cta">
+      <a class="btn btn-ghost" href="tel:+902122232871"><span aria-hidden="true">☎</span> 0212 223 28 71</a>
+      <a class="btn btn-wa" href="https://wa.me/905433585060" target="_blank" rel="noopener">WhatsApp</a>
+    </div>
+  </div>
+</header>
+
+<main class="cat-page">
+  <div class="wrap">
+    <nav class="crumb" aria-label="Konum"><a href="/">Anasayfa</a> <span>/</span> <b id="crumbCat">Ürünler</b></nav>
+
+    <div class="cat-top">
+      <div>
+        <h1 id="pageTitle">Ürünler</h1>
+        <p id="resultInfo">Katalog yükleniyor…</p>
+      </div>
+      <form class="cat-search" id="searchForm" role="search">
+        <input id="q" type="search" placeholder="Ürün, model veya marka ara" autocomplete="off">
+        <button class="btn btn-primary" type="submit">Ara</button>
+      </form>
+    </div>
+
+    <div class="cat-body">
+      <aside class="side">
+        <h2>Kategori</h2>
+        <ul class="side-list" id="catList"></ul>
+        <h2>Marka</h2>
+        <ul class="side-list" id="brandList">
+          <li><button class="on" data-source="" type="button">Tümü</button></li>
+          <li><button data-source="istikbal" type="button">İstikbal</button></li>
+          <li><button data-source="beko" type="button">Beko</button></li>
+        </ul>
+        <div class="side-help">
+          <b>Fiyat mı arıyorsunuz?</b>
+          <p>Kampanyalı fiyatlar showroomda belirlenir. Beğendiğiniz ürünü WhatsApp'tan gönderin, aynı gün fiyat verelim.</p>
+          <a class="btn btn-wa wide" href="https://wa.me/905433585060" target="_blank" rel="noopener">WhatsApp'tan sor</a>
+        </div>
+      </aside>
+
+      <section>
+        <div class="grid" id="grid" aria-live="polite"></div>
+        <div class="pager" id="pager"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-bottom"><span>© <span id="yr">2026</span> Atak Home</span><span>Beko · İstikbal yetkili satış</span></div>
+</footer>
+
+<nav class="mbar" aria-label="Hızlı işlem">
+  <a href="tel:+902122232871"><span aria-hidden="true">☎</span>Ara</a>
+  <a class="mbar-wa" href="https://wa.me/905433585060" target="_blank" rel="noopener"><span aria-hidden="true">✆</span>WhatsApp</a>
+  <a href="/"><span aria-hidden="true">⌂</span>Anasayfa</a>
+</nav>
+
+<script src="/katalog.js?v=1"></script>
+</body>
+</html>
