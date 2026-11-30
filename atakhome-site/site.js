@@ -33,7 +33,8 @@
   }
 
   function money(n) {
-    return Number(n).toLocaleString('tr-TR') + ' ₺';
+    var v = Number(n);
+    return v.toLocaleString('tr-TR', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) + ' ₺';
   }
 
   function renderCats() {
@@ -46,7 +47,7 @@
 
   function card(p) {
     var price = Number(p.price || 0) > 0
-      ? money(p.price) + '<small>Peşin fiyat · taksit seçenekleri mevcut</small>'
+      ? money(p.price) + '<small>Peşin fiyat · taksit için sorun</small>'
       : 'Fiyat için sorun<small>Güncel stok ve kampanyayı iletelim</small>';
     return '<article class="pcard">' +
       '<div class="pic"><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" loading="lazy"></div>' +

@@ -162,7 +162,8 @@ function parsePrice(raw) {
   if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
   else if (s.includes(',')) s = s.replace(',', '.');
   const n = Number(s);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  // Marka sitesindeki fiyat aynen taşınır; kuruş varsa korunur
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
 }
 
 /** Sitemap index -> alt sitemap adresleri */

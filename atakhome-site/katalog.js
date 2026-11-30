@@ -68,14 +68,35 @@
     });
   }
 
+  // Kataloğu boş olan marka (ör. henüz bağlanmamış Beko) listede görünmesin
+  function renderBrands() {
+    fetch(API_BASE + '/web-api/public/catalog/summary', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var live = (data.sources || []).filter(function (s) { return s.withImage > 0; });
+        if (live.length < 2) {
+          var list = document.getElementById('brandList');
+          var head = list.previousElementSibling;
+          list.style.display = 'none';
+          if (head && head.tagName === 'H2') head.style.display = 'none';
+        }
+      })
+      .catch(function () {});
+  }
+
   function skeleton() {
     document.getElementById('grid').innerHTML = new Array(8).fill('<div class="skel"></div>').join('');
     document.getElementById('pager').innerHTML = '';
   }
 
+  function money(n) {
+    var v = Number(n);
+    return v.toLocaleString('tr-TR', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) + ' ₺';
+  }
+
   function card(p) {
     var price = p.price > 0
-      ? Number(p.price).toLocaleString('tr-TR') + ' ₺<small>Showroom fiyatı için sorun</small>'
+      ? money(p.price) + '<small>Peşin fiyat · taksit için sorun</small>'
       : 'Fiyat için sorun<small>Aynı gün cevap</small>';
     return '<article class="pc">' +
       '<div class="ph"><img src="' + esc(p.image) + '" alt="' + esc(p.name) + '" loading="lazy" onerror="this.style.display=\'none\'"></div>' +
@@ -162,5 +183,6 @@
 
   document.getElementById('yr').textContent = new Date().getFullYear();
   readUrl();
+  renderBrands();
   load();
 })();
