@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { runBekoSync } = require('./lib/beko-sync');
+const catalogSync = require('./lib/catalog-sync');
 const qnbSolist = require('./qnb-solist-adapter');
 const customerExcel = require('./customer-excel-import');
 
@@ -1685,15 +1686,35 @@ app.use('/uploads',express.static(path.join(ROOT,'public','uploads'),{
 app.get('/health',(req,res)=>res.json({
   ok:true,
   service:'atakhome-erp-v2',
-  version:'6.3.152-personel-logo',
-  build:'fix-v152',
+  version:'6.3.153-marka-katalog',
+  build:'fix-v153',
   ownerOnly:ownerOnlyEnabled(),
   mfa:mfaEnabled(),
   mfaTrustHours:Math.round(mfaTrustMs()/3600000),
   company:ATAK_COMPANY.legalName,
   time:new Date().toISOString()
 }));
+// Vitrin sitesi başka alan adından (atakhome.com.tr) okuduğu için public uçlar CORS'a açık
+app.use('/web-api/public',(req,res,next)=>{
+  res.setHeader('Access-Control-Allow-Origin','*');
+  res.setHeader('Access-Control-Allow-Methods','GET,OPTIONS');
+  res.setHeader('Cache-Control','public, max-age=300');
+  if(req.method==='OPTIONS')return res.sendStatus(204);
+  next();
+});
 app.get('/web-api/public',(req,res)=>{ const s=readStore(); res.json({settings:s.settings,categories:s.categories.filter(c=>c.active).sort((a,b)=>a.sort-b.sort),products:s.products.filter(p=>p.active).map(p=>({...p,salePrice:calculateSalePrice(p)})),campaigns:s.campaigns.filter(isCampaignLive).sort((a,b)=>a.sort-b.sort),banners:s.banners.filter(b=>b.active).sort((a,b)=>a.sort-b.sort)}); });
+app.get('/web-api/public/catalog',(req,res)=>{
+  try{
+    res.json({ok:true,...catalogSync.listCatalog({
+      source:String(req.query.source||''),category:String(req.query.cat||''),q:String(req.query.q||''),
+      page:req.query.page,per:req.query.per,onlyPriced:String(req.query.priced||'')==='1'
+    })});
+  }catch(e){res.status(500).json({ok:false,error:e.message})}
+});
+app.get('/web-api/public/catalog/summary',(req,res)=>{
+  try{res.json({ok:true,sources:catalogSync.catalogSummary()})}
+  catch(e){res.status(500).json({ok:false,error:e.message})}
+});
 app.post('/web-api/login',async(req,res)=>{
   try{
     const username=String(req.body.username||'').trim().toLocaleLowerCase('tr-TR'),password=String(req.body.password||'');
@@ -7301,6 +7322,41 @@ app.delete('/web-api/admin/banner/:id',requireAdmin,(req,res)=>{ const s=readSto
 
 app.get('/web-api/admin/beko-sync/status',requireAdmin,(req,res)=>{const s=readStore();res.json(s.syncState||{running:false});});
 app.post('/web-api/admin/beko-sync/start',requireAdmin,async(req,res)=>{const s=readStore();if(s.syncState?.running)return res.status(409).json({error:'Senkronizasyon zaten çalışıyor'});res.status(202).json({ok:true,message:'Beko senkronizasyonu başlatıldı'});setImmediate(async()=>{try{await runBekoSync({maxProducts:req.body?.maxProducts||1200,log:m=>console.log('[BEKO SYNC]',m)});}catch(e){console.error('[BEKO SYNC ERROR]',e);}});});
+
+app.get('/web-api/admin/catalog-sync/status',requireAdmin,(req,res)=>{
+  const s=readStore();
+  res.json({ok:true,state:s.catalogSyncState||{running:false},sources:catalogSync.catalogSummary()});
+});
+app.post('/web-api/admin/catalog-sync/start',requireAdmin,(req,res)=>{
+  const s=readStore();
+  if(s.catalogSyncState?.running)return res.status(409).json({error:'Katalog senkronizasyonu zaten çalışıyor'});
+  const source=String(req.body?.source||'istikbal');
+  if(!catalogSync.SOURCES[source])return res.status(400).json({error:'Geçersiz kaynak'});
+  const opts={
+    limit:Number(req.body?.limit||300),
+    delayMs:Number(req.body?.delayMs||0)||undefined,
+    maxSitemaps:Number(req.body?.maxSitemaps||0)||undefined,
+    detail:req.body?.detail!==false
+  };
+  s.catalogSyncState={running:true,source,startedAt:new Date().toISOString(),log:[]};
+  writeStore(s);
+  res.status(202).json({ok:true,message:`${catalogSync.SOURCES[source].label} kataloğu güncelleniyor`});
+  setImmediate(async()=>{
+    const lines=[];
+    const log=m=>{lines.push(`${new Date().toISOString()} ${m}`);console.log('[KATALOG]',source,m)};
+    try{
+      const stats=await catalogSync.syncSource(source,{...opts,log});
+      const cur=readStore();
+      cur.catalogSyncState={running:false,source,finishedAt:new Date().toISOString(),stats,log:lines.slice(-40)};
+      writeStore(cur);
+    }catch(e){
+      console.error('[KATALOG HATA]',e);
+      const cur=readStore();
+      cur.catalogSyncState={running:false,source,finishedAt:new Date().toISOString(),error:e.message,log:lines.slice(-40)};
+      writeStore(cur);
+    }
+  });
+});
 
 app.post('/web-api/admin/import-csv',requireAdmin,upload.single('file'),(req,res)=>{if(!req.file)return res.status(400).json({error:'CSV dosyası seçilmedi'});let rows;try{rows=parse(req.file.buffer.toString('utf8'),{columns:true,skip_empty_lines:true,bom:true,trim:true});}catch(e){return res.status(400).json({error:`CSV okunamadı: ${e.message}`});}const s=readStore();let added=0,updated=0,skipped=0;for(const r of rows){const brand=String(r.brand||r.marka||r['Marka']||'Beko').trim(),cat=String(r.category||r.kategori||r['Kategori']||'');if(!(brand.toLowerCase()==='beko'||(brand.toLowerCase()==='grundig'&&/kişisel|kisisel/i.test(cat)))){skipped++;continue;}const code=String(r.code||r.urun_kodu||r['Ürün Kodu']||'').trim(),name=String(r.name||r.urun_adi||r['Ürün Adı']||'').trim();if(!code||!name){skipped++;continue;}const i=s.products.findIndex(p=>p.code.toLowerCase()===code.toLowerCase());const p=sanitizeProduct({...r,code,name},i>=0?s.products[i]:{});if(i>=0){s.products[i]=p;updated++;}else{s.products.push(p);added++;}}s.syncLogs.unshift({id:crypto.randomUUID(),date:new Date().toISOString(),source:'csv',added,updated,skipped});audit(s,'CSV ürün aktarımı','Ürünler',{added,updated,skipped});writeStore(s);res.json({ok:true,added,updated,skipped});});
 app.get('/web-api/admin/export-csv',requireAdmin,(req,res)=>{const s=readStore(),h=['code','barcode','brand','name','category','vatRate','purchasePrice','listPrice','cashPrice','cardPrice','minimumSalePrice','bekoPrice','oldPrice','salePrice','priceMode','priceValue','stock','active','featured','tags','image','description','sourceUrl'];const esc=v=>`"${String(Array.isArray(v)?v.join('|'):(v??'')).replace(/"/g,'""')}"`;const lines=[h.join(',')].concat(s.products.map(p=>h.map(k=>esc(p[k])).join(',')));res.setHeader('Content-Type','text/csv; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="atakhome-products.csv"');res.send('\ufeff'+lines.join('\n'));});

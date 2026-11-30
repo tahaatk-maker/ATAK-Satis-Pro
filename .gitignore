@@ -10,3 +10,6 @@ uploads/
 !**/.env.example
 dashboard_training*.mp4
 satis_merkezi_training.mp4
+
+# Üretilen marka kataloğu (sunucuda cron ile oluşur)
+atak_finans_server_json/atak güncelll/data/catalog/
