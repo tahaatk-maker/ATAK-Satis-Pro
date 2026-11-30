@@ -3,7 +3,7 @@
 /**
  * Günlük katalog senkronizasyonu (cron için).
  *
- *   node tools/katalog-senkron.js istikbal --limit=400 --delay=30000
+ *   node tools/katalog-senkron.js istikbal --limit=300 --delay=30000 --sira
  *   node tools/katalog-senkron.js istikbal --liste          (sadece adres+fotoğraf, hızlı)
  *   node tools/katalog-senkron.js beko --limit=200
  *
@@ -40,6 +40,8 @@ function writeLog(line) {
     delayMs: Number(flag('delay', 0)) || undefined,
     maxSitemaps: Number(flag('sitemap', 0)) || undefined,
     detail: !has('liste'),
+    rotate: has('sira'),
+    offset: Number(flag('offset', 0)) || 0,
     log: m => {
       console.log(m);
       writeLog(m);

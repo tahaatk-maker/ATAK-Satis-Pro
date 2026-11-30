@@ -57,8 +57,8 @@ if [ "$IST_DETAIL" = "--delay=30000" ]; then
 fi
 
 echo
-echo "== Gunluk cron kurulumu (her gun 04:30)"
-LINE="30 4 * * * cd $APP && /usr/bin/node tools/katalog-senkron.js istikbal --limit=600 --delay=30000 >> $APP/data/catalog/cron.log 2>&1"
+echo "== Gunluk cron kurulumu (her gun 04:30, sirayla 300 urun)"
+LINE="30 4 * * * cd $APP && /usr/bin/node tools/katalog-senkron.js istikbal --limit=300 --delay=30000 --sira >> $APP/data/catalog/cron.log 2>&1"
 crontab -l 2>/dev/null | grep -v 'katalog-senkron.js' > /tmp/atak-cron.txt
 cat /tmp/atak-cron.txt > /tmp/atak-cron-new.txt
 echo "$LINE" >> /tmp/atak-cron-new.txt

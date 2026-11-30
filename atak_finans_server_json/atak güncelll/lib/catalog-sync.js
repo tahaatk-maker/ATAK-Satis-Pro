@@ -311,7 +311,18 @@ async function syncSource(source, opts = {}) {
 
   const previous = readCatalog(source);
   const byCode = new Map(previous.items.map(i => [i.code, i]));
-  const order = unique.slice(0, limit === Infinity ? unique.length : limit);
+
+  // Her gece aynı ilk N ürün yenilenmesin: gün sırasına göre kayan pencere
+  const windowSize = limit === Infinity ? unique.length : Math.min(limit, unique.length);
+  let offset = Number(opts.offset || 0);
+  if (opts.rotate && unique.length > windowSize) {
+    const dayNo = Math.floor(Date.now() / 86400000);
+    offset = (dayNo * windowSize) % unique.length;
+  }
+  const order = offset
+    ? [...unique.slice(offset), ...unique.slice(0, offset)].slice(0, windowSize)
+    : unique.slice(0, windowSize);
+  if (offset) log(`pencere: ${offset}. üründen itibaren ${order.length} kayıt`);
 
   for (let i = 0; i < order.length; i += 1) {
     const rec = order[i];
