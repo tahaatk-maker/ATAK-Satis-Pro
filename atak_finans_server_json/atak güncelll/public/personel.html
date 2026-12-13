@@ -2,14 +2,32 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Atak Pazarlama · Personel</title>
 <link rel="icon" href="/assets/favicon.png">
+<script>
+(function(){
+  try{
+    var q=new URLSearchParams(location.search).get('reset');
+    var h=String(location.hash||'').replace(/^#/,'');
+    if(q||h.indexOf('reset=')===0||/^[a-f0-9]{64}$/i.test(h))document.documentElement.classList.add('atak-reset-link');
+  }catch(e){}
+})();
+</script>
+<style>
+html.atak-reset-link #loginForm,
+html.atak-reset-link #mfaForm,
+html.atak-reset-link #forgotForm,
+html.atak-reset-link #app{display:none!important}
+html.atak-reset-link #login{display:grid!important}
+html.atak-reset-link #resetForm{display:grid!important}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/personel.css?v=fix-v153">
-<link rel="stylesheet" href="/assets/personel-shell.css?v=fix-v153">
+<link rel="stylesheet" href="/assets/personel.css?v=fix-v283">
+<link rel="stylesheet" href="/assets/personel-shell.css?v=fix-v283">
+<link rel="stylesheet" href="/assets/sip-call.css?v=fix-v283">
 </head>
 <body>
 
@@ -69,6 +87,7 @@
 <small id="roleName"></small>
 </div>
 <button id="homeBtn" type="button">Ana Sayfa</button>
+<button id="invoiceHeaderBtn" class="hidden" type="button">Faturalar</button>
 <button id="logout" type="button">Çıkış</button>
 </header>
 
@@ -89,6 +108,24 @@
 <small>Müşteri → ürün → ödeme</small>
 </button>
 
+<button id="customersCard" class="module-card hidden tile-customers" type="button">
+<span class="mod-ico">👤</span>
+<b>MÜŞTERİLER</b>
+<small>Kart, fatura, SMS</small>
+</button>
+
+<button id="salesTrackingCard" class="module-card hidden tile-track" type="button">
+<span class="mod-ico">🚚</span>
+<b>SATIŞ TAKİBİ</b>
+<small>Sipariş durumu, teslimat</small>
+</button>
+
+<button id="invoiceCard" class="module-card hidden tile-invoice" type="button">
+<span class="mod-ico">📄</span>
+<b>FATURALAR</b>
+<small>Satış faturaları</small>
+</button>
+
 <button id="paymentsCard" class="module-card hidden tile-collect" type="button">
 <span class="mod-ico">◎</span>
 <b>TAHSİLAT</b>
@@ -103,8 +140,14 @@
 
 <button id="stockCard" class="module-card hidden tile-stock" type="button">
 <span class="mod-ico">▣</span>
-<b>STOK / DEPO</b>
-<small>Ürün ve depo stokları</small>
+<b>STOK BAK</b>
+<small>Tüm ürünler, arama ve kategori</small>
+</button>
+
+<button id="stockInCard" class="module-card hidden tile-stock-in" type="button">
+<span class="mod-ico">＋</span>
+<b>STOK GİRİŞİ</b>
+<small>Fatura no ile stok ekle</small>
 </button>
 
 <button id="announceCard" class="module-card tile-news" type="button">
@@ -283,6 +326,7 @@
     <p class="soft-hint" id="payDetailHint">Soldan müşteri seçin.</p>
     <div id="payDetailBody" class="hidden">
       <div class="info-box" id="payCustomerBox"></div>
+      <div id="payCommsBox" class="customer-comms-panel"></div>
       <div class="section-title hidden" id="payHavaleWrap">Bekleyen Havale
         <div class="table-wrap" style="margin-top:8px">
           <table><thead><tr><th>Satış</th><th>Banka</th><th>Kalan</th></tr></thead><tbody id="payHavale"></tbody></table>
@@ -320,6 +364,51 @@
 <div id="payStatus" class="status"></div>
 </section>
 
+<section id="customersPanel" class="panel hidden">
+<div class="panel-head">
+<div>
+<small class="eyebrow">MÜŞTERİ KARTLARI</small>
+<h2>Müşteriler</h2>
+<p>Rozet: yeşil Tamam · kırmızı Fatura kesilmedi · gri Yeni. Satırdan Fatura kes.</p>
+</div>
+<button id="custHubCloseBtn" class="ghost-btn" type="button">Ana sayfa</button>
+</div>
+<div class="sales-hub">
+  <aside class="sales-hub-list">
+    <button type="button" class="sales-hub-uninvoiced" id="custHubUninvoicedBtn">Faturalar: <b id="custHubUninvoicedCount">0</b> müşteri</button>
+    <div class="toolbar sales-customer-search-bar">
+      <input id="custHubSearch" placeholder="Ad, telefon, kod, VKN" autocomplete="off">
+      <button id="custHubSearchBtn" class="primary-btn" type="button">🔍 Ara</button>
+    </div>
+    <div class="sales-hub-rows" id="custHubList"></div>
+  </aside>
+  <div class="sales-hub-card" id="custHubCard">
+    <div class="sales-hub-empty" id="custHubEmpty">Soldan müşteri seçin.</div>
+    <div class="hidden" id="custHubCardBody">
+      <div class="sales-hub-card-head">
+        <div class="sales-hub-avatar" id="custHubAvatar">?</div>
+        <div class="sales-hub-card-id">
+          <h3 id="custHubName">—</h3>
+          <small id="custHubMeta">—</small>
+        </div>
+        <button type="button" class="customer-invoice-btn" id="custHubInvoiceBtn">Fatura kes</button>
+      </div>
+      <div class="sales-hub-metrics">
+        <article><small>Son satış</small><b id="custHubLastSale">₺0</b></article>
+        <article><small>Kesilen fatura</small><b id="custHubIssuedCount">0</b></article>
+        <article><small>Fatura durumu</small><b id="custHubTone">—</b></article>
+      </div>
+      <div class="sales-hub-cats">
+        <button type="button" data-cust-hub-cat="invoice">Fatura geçmişi</button>
+        <button type="button" data-cust-hub-cat="sms">SMS gönder</button>
+        <button type="button" class="primary" data-cust-hub-cat="sale">Satışa devam et</button>
+      </div>
+      <div id="custHubInvoiceHistory" class="sales-hub-history hidden"></div>
+    </div>
+  </div>
+</div>
+</section>
+
 <section id="salesPanel" class="panel hidden sales-panel-v17">
 <div class="panel-head sales-panel-head">
 <div>
@@ -327,6 +416,7 @@
 <h2>Satış Merkezi</h2>
 <p id="salesScopeHint">Müşteri → ürün → ödeme. Bayi seçimi Beko / İstikbal ayrımı için önemli.</p>
 </div>
+<button id="rapid360SalesXmlBtn" class="ghost-btn" type="button">Rapid Aktar</button>
 <button id="salesResetBtn" class="ghost-btn" type="button">Yeni Fiş</button>
 </div>
 
@@ -337,19 +427,26 @@
 </nav>
 <div class="pos-banner" id="salesBanner">ADIM 1/3 — Önce müşteri seçin</div>
 <div id="salesStatus" class="status"></div>
+<div id="rapidOpenSalesHint" class="hidden" style="margin:8px 0;padding:10px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4"></div>
 
 <div id="salesStep1" class="pos-step-panel">
   <div class="toolbar sales-customer-search-bar">
-    <input id="customerSearchSale" placeholder="Ad, telefon, VKN veya TCKN yazın — otomatik arar" autocomplete="off">
+    <input id="customerSearchSale" placeholder="Ad, müşteri kodu, telefon, VKN veya TCKN — otomatik arar" autocomplete="off">
     <button id="customerSearchSaleBtn" class="primary-btn" type="button">🔍 Ara</button>
     <button id="salesNewCustomerBtn" class="ghost-btn" type="button">+ Yeni Müşteri</button>
   </div>
-  <p class="sales-customer-hint" id="salesCustomerSearchHint">10.000+ müşteri için tüm liste yüklenmez. Ara butonuyla bulun, sonra seçin.</p>
+  <p class="sales-customer-hint" id="salesCustomerSearchHint">Ad / kod / telefon / VKN yazın. Karttan seçin — ürün adımı müşteri seçilmeden açılmaz.</p>
   <label class="field">Sonuçlar
     <select id="salesCustomerSelect"><option value="">Önce arayın, sonra seçin</option></select>
   </label>
   <small id="salesCustomerCount" class="muted">0 sonuç</small>
-  <div id="salesCustomerInfo" class="info-box hidden"></div>
+  <div id="salesCustomerResults" class="sales-customer-results">
+    <div class="sales-customer-results-empty">Müşteri arayın, büyük karttan seçin.</div>
+  </div>
+  <div id="salesCustomerPicked" class="sales-customer-picked hidden">
+    <div id="salesCustomerInfo" class="info-box"></div>
+    <button type="button" class="primary-btn" id="salesOpenCustomerProfile">Müşteri profilini aç</button>
+  </div>
   <input type="hidden" id="salesBillingParty" value="individual"/>
   <div id="salesBillingAutoHint" class="status hidden"></div>
   <div class="pos-nav">
@@ -396,19 +493,20 @@
       <label class="field">Bayi<select id="salesDealer"></select></label>
       <label class="field">İskonto %<input id="salesDiscountPct" type="number" min="0" max="100" step="0.01" value="0" inputmode="decimal"></label>
     </div>
+    <p class="hint" id="salesBranchLockHint"></p>
     <div class="sc-grid-2" style="margin-top:8px">
       <label class="field">İskonto ₺<input id="salesDiscountAmount" type="number" min="0" step="0.01" value="0" readonly></label>
       <label class="field">Tarih<input id="salesDate" type="date"></label>
     </div>
-    <div class="sc-grid-2 staff-perm-stock" style="margin-top:8px" data-need-perm="sale_deduct_stock">
-      <label class="field">Stok
-        <select id="salesDeductStock">
-          <option value="no" selected>Değişmesin</option>
+    <div class="sc-grid-2 staff-perm-stock" style="margin-top:8px">
+      <label class="field">Stok durumu *
+        <select id="salesDeductStock" required>
+          <option value="" selected>Stok durumu seçin</option>
           <option value="reserve">Rezerve et</option>
-          <option value="yes">Stoktan düş</option>
+          <option value="yes" data-need-perm="sale_deduct_stock">Stoktan düş</option>
         </select>
       </label>
-      <label class="field" id="salesWarehouseWrap">Depo<select id="salesWarehouse"></select></label>
+      <label class="field" id="salesWarehouseWrap">Depo *<select id="salesWarehouse"></select></label>
     </div>
     <div class="sc-meta-line"><span id="salesCommissionPreview">Prim: ₺0,00</span> · <span id="payMethodPreview">Ödeme seçilmedi</span></div>
     <span id="payGross" class="hidden">₺0,00</span>
@@ -524,9 +622,9 @@
     <div class="sc-sec-title"><span>Fatura &amp; not</span></div>
     <label class="field">Fatura durumu
       <select id="salesInvoiceStatus">
-        <option value="not_required" selected>Fatura gerekmiyor</option>
-        <option value="pending">Daha sonra kes (e-Fatura Merkezi’ne düşer)</option>
-        <option value="queue_qnb" data-need-perm="sale_invoice_qnb">QNB Solist ile kes (e-Fatura / e-Arşiv)</option>
+        <option value="pending" selected>Daha sonra kes (Faturalar listesine gider)</option>
+        <option value="queue_qnb" data-need-perm="sale_invoice_qnb">Fatura kes (e-Fatura / e-Arşiv)</option>
+        <option value="not_required">Fatura gerekmiyor</option>
         <option value="issued" data-need-perm="sale_invoice_qnb">Manuel faturalandı</option>
       </select>
     </label>
@@ -560,15 +658,16 @@
         <button class="pos-action-btn docs" id="salesWizardDocsBtn" type="button">TEK A4 BAS</button>
       </div>
       <div class="pos-finish-card offer">
-        <h4>Önizle / Teklif</h4>
-        <p>Teklif şablonunu yazdırın veya WhatsApp ile gönderin.</p>
-        <button class="pos-action-btn preview" id="salesSaveInlineBtn" type="button">ÖNİZLE VE SATIŞI YAP</button>
+        <h4>Satışı bitir</h4>
+        <p>Fatura kesmek zorunlu değil. Basmazsanız satış Faturalar listesinde durur.</p>
+        <button class="pos-action-btn preview" id="salesSaveInlineBtn" type="button">SATIŞI BİTİR</button>
         <button class="pos-action-btn secondary" id="salesWizardOfferBtn" type="button" data-need-perm="sale_offer">TEKLİF YAZDIR / GÖNDER</button>
       </div>
-      <div class="pos-finish-card invoice" data-need-perm="sale_invoice_qnb">
-        <h4>Fatura Kes</h4>
-        <p>QNB Solist e-Fatura / e-Arşiv kuyruğuna al.</p>
-        <button class="pos-action-btn invoice" id="salesWizardInvoiceBtn" type="button">FATURA KES (QNB)</button>
+      <div class="pos-finish-card invoice">
+        <h4>Fatura kes</h4>
+        <p>İsteğe bağlı. SOAP kayıtlıysa şimdi gider; yoksa Faturalar listesinde kalır, Rapid360 Rapid Veri Çek kessin.</p>
+        <button class="pos-action-btn invoice" id="salesWizardInvoiceBtn" type="button" data-need-perm="sale_invoice_qnb">FATURA KES</button>
+        <button class="pos-action-btn secondary" id="salesOpenInvoiceCenterBtn" type="button">FATURALAR (SONRA)</button>
       </div>
     </div>
     <div class="pos-nav">
@@ -609,29 +708,37 @@
       <button id="salesQuickCustomerClose" class="ghost-btn" type="button">Kapat</button>
     </div>
     <form id="salesQuickCustomerForm" class="form-grid">
-      <label class="field">Ad Soyad (Şahıs / Senet) *<input id="qcName" required placeholder="Senet borçlusu"></label>
-      <label class="field">Telefon *<input id="qcPhone" required></label>
-      <label class="field">İl *<input id="qcCity" required></label>
+      <label class="field">Müşteri no<input id="qcCode" placeholder="Boşsa otomatik A000001" autocomplete="off"></label>
+      <label class="field">TC<input id="qcTckn" placeholder="11 haneli TC" inputmode="numeric"></label>
+      <label class="field">Ad *<input id="qcFirstName" required placeholder="Adı" autocomplete="given-name"></label>
+      <label class="field">Soyad *<input id="qcLastName" required placeholder="Soyadı" autocomplete="family-name"></label>
+      <label class="field">Mail<input id="qcEmail" type="email" placeholder="ornek@mail.com"></label>
+      <label class="field">Doğum tarihi<input id="qcBirthDate" type="date"></label>
+      <label class="field" id="qcPhoneWrap">Telefon *<input id="qcPhone" required placeholder="05xx xxx xx xx"></label>
       <label class="field">İlçe *<input id="qcDistrict" required></label>
-      <label class="field wide">Açık adres *<textarea id="qcAddress" rows="2" required></textarea></label>
+      <label class="field">İl *<input id="qcCity" required></label>
+      <label class="field wide">Ev adres *<textarea id="qcAddress" rows="2" required></textarea></label>
       <div class="field wide" id="qcIndividualSec" style="display:grid;gap:8px">
-        <small style="font-weight:800;color:#0b2a4a">Bireysel bilgiler</small>
-        <small class="muted">Senet ve sözleşme bu bilgilere yazılır. TCKN zorunlu değildir.</small>
-        <label class="field" style="margin:0">TCKN<input id="qcTckn" placeholder="11 haneli TCKN" inputmode="numeric"></label>
+        <small style="font-weight:800;color:#0b2a4a">Fatura tipi</small>
+        <small class="muted">Senet şahıs adına kalır. Kurumsal fatura için aşağıdaki alanları doldurun.</small>
         <div style="display:flex;gap:14px;flex-wrap:wrap">
           <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input type="radio" name="qcInvoiceTypeRadio" value="individual" checked/> Bireysel fatura</label>
           <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input type="radio" name="qcInvoiceTypeRadio" value="corporate"/> Kurumsal fatura</label>
         </div>
       </div>
-      <label class="field hidden wide" id="qcTaxNoWrap">VKN *
+      <label class="field hidden wide" id="qcCompanyWrap">Kurumsal ünvan *<input id="qcCompanyName" placeholder="Otomatik dolar"></label>
+      <label class="field hidden wide" id="qcCompanyAddressWrap">Kurumsal adres<textarea id="qcCompanyAddress" rows="2" placeholder="Firma açık adresi"></textarea></label>
+      <label class="field hidden" id="qcCompanyDistrictWrap">İlçe<input id="qcCompanyDistrict" placeholder="Firma ilçe"></label>
+      <label class="field hidden" id="qcCompanyCityWrap">İl<input id="qcCompanyCity" placeholder="Firma il"></label>
+      <label class="field hidden wide" id="qcTaxNoWrap">Vergi no *
         <span class="vkn-lookup-row">
           <input id="qcTaxNo" placeholder="10 haneli VKN" inputmode="numeric" maxlength="11">
           <button class="ghost-btn" type="button" id="qcVknLookupBtn">Getir</button>
         </span>
         <small class="muted" id="qcVknStatus">10 hane yazınca ünvan otomatik dolar</small>
       </label>
-      <label class="field hidden" id="qcCompanyWrap">Firma ünvanı *<input id="qcCompanyName" placeholder="Otomatik dolar"></label>
       <label class="field hidden" id="qcTaxOfficeWrap">Vergi dairesi *<input id="qcTaxOffice" placeholder="Varsa otomatik dolar"></label>
+      <label class="field hidden" id="qcWorkPhoneWrap">İş telefonu *<input id="qcWorkPhone" placeholder="05xx xxx xx xx"></label>
       <input type="hidden" id="qcInvoiceType" value="individual"/>
       <button class="primary-btn wide" type="submit">Kaydet ve Seç</button>
       <div id="qcStatus" class="status"></div>
@@ -640,18 +747,93 @@
 </div>
 </section>
 
+<section id="salesTrackingPanel" class="panel hidden">
+<div class="panel-head">
+<div>
+<small class="eyebrow">SATIŞ</small>
+<h2>Satış Takibi</h2>
+<p>Sipariş durumu ve teslimat. Rapid taslak varsa Satış Merkezi’nden tamamlanır.</p>
+</div>
+<button id="staffTrackingRefresh" class="ghost-btn" type="button">Yenile</button>
+</div>
+<div class="toolbar finance-filters">
+<label>Durum
+<select id="staffTrackingFilter">
+<option value="">Tümü</option>
+<option value="needs_completion">Tamamlanacak Rapid</option>
+<option value="order_received">Sipariş Alındı</option>
+<option value="preparing">Hazırlanıyor</option>
+<option value="ready">Teslimata Hazır</option>
+<option value="shipped">Sevkte</option>
+<option value="delivered">Teslim Edildi</option>
+</select>
+</label>
+<label>Ara<input id="staffTrackingSearch" placeholder="Müşteri, satış no, ürün veya personel"></label>
+</div>
+<div id="staffTrackingSummary" class="stat-grid"></div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Satış No</th><th>Müşteri</th><th>Bayi / Satıcı</th><th>Tutar</th><th>Durum</th><th></th></tr></thead>
+<tbody id="staffTrackingRows"></tbody>
+</table>
+</div>
+<div id="staffTrackingHint" class="status"></div>
+</section>
+
 <section id="stockPanel" class="panel hidden">
 <div class="panel-head">
 <div>
 <small class="eyebrow">STOK</small>
-<h2>Stok &amp; Depo</h2>
+<h2>Stok bak</h2>
+<p>Tüm ürünler. Stoğu 0 olanlar da listelenir. Eklemek için ana sayfadaki Stok Girişi yetkisi gerekir.</p>
 </div>
 </div>
-<div id="stockStatus" class="status">Yükleniyor...</div>
+<div class="toolbar finance-filters">
+<label>Ara<input id="staffStockSearch" placeholder="Kod, ad, marka veya barkod"></label>
+<label>Kategori<select id="staffStockCategory"><option value="">Tüm kategoriler</option></select></label>
+</div>
+<p id="staffStockCount" class="note">Yükleniyor…</p>
+<div id="stockStatus" class="status"></div>
+<div class="table-wrap" style="margin-top:8px">
+<table>
+<thead><tr><th>Ürün</th><th>Kategori</th><th>Depo / stok</th><th>Toplam</th><th>Kullanılabilir</th></tr></thead>
+<tbody id="stockRows"></tbody>
+</table>
+</div>
+</section>
+
+<section id="stockInPanel" class="panel hidden">
+<div class="panel-head">
+<div>
+<small class="eyebrow">STOK GİRİŞİ</small>
+<h2>Fatura ile stok ekle</h2>
+<p>Mal gelince fatura no ile giriş yapın. Aynı faturayı aynı ürüne ikinci kez işleyemezsiniz.</p>
+</div>
+</div>
+<div id="stockInStatus" class="status"></div>
+<form id="staffReceiptForm" class="stock-in-card">
+  <small class="eyebrow">MAL GELDİ</small>
+  <h2>Stok girişi</h2>
+  <p class="note">Adet eklenir. Fatura numarası zorunlu — maliyetler karışmasın diye aynı fatura + aynı ürün tekrar işlenmez.</p>
+  <div class="stock-in-grid">
+    <label class="field">Fatura no *<input id="staffReceiptInvoice" required placeholder="Fatura numarası" autocomplete="off"></label>
+    <label class="field">Depo *<select id="staffReceiptWarehouse" required></select></label>
+    <label class="field">Ürün ara<input id="staffReceiptSearch" placeholder="Kod veya ad yazın"></label>
+    <label class="field">Ürün *<select id="staffReceiptProduct" required></select></label>
+    <label class="field">Gelen adet *<input id="staffReceiptQty" type="number" min="1" value="1" required></label>
+    <label class="field">Birim alış maliyeti *<input id="staffReceiptCost" type="number" min="0.01" step="0.01" required placeholder="KDV dahil"></label>
+  </div>
+  <label class="field">Not<input id="staffReceiptNote" placeholder="Opsiyonel"></label>
+  <p class="status" id="staffReceiptHint"></p>
+  <button class="primary-btn" type="submit">Stoka Ekle</button>
+</form>
+<div class="panel-head" style="margin-top:18px">
+<div><small class="eyebrow">GİRİŞLER</small><h2>Son fatura ile girişler</h2></div>
+</div>
 <div class="table-wrap">
 <table>
-<thead><tr><th>Ürün</th><th>Depo</th><th>Stok</th><th>Kullanılabilir</th></tr></thead>
-<tbody id="stockRows"></tbody>
+<thead><tr><th>Tarih</th><th>Fatura</th><th>Ürün</th><th>Adet</th><th>Maliyet</th><th>Kim</th></tr></thead>
+<tbody id="staffReceiptRows"></tbody>
 </table>
 </div>
 </section>
@@ -694,6 +876,79 @@
     <div id="salesKefilPickerList" class="sales-kefil-picker-list"></div>
   </div>
 </div>
-<script src="/assets/personel.js?v=fix-v153"></script>
+<div id="rapid360SalesXmlModal" class="modal hidden">
+  <div class="modal-card" style="width:min(720px,96vw)">
+    <div class="panel-head">
+      <div>
+        <small class="eyebrow">RAPID360</small>
+        <h2>Rapid Aktar</h2>
+        <p class="muted">Bağlıysa Satışları oku yeter. Robot sunucuda çalışır — kendi tarayıcınızda Rapid360 açmayın. Olmazsa XML yükle.</p>
+      </div>
+      <button class="ghost-btn" id="rapid360SalesXmlClose" type="button">Kapat</button>
+    </div>
+    <div id="rapid360OktaStatus" class="muted">Bağlantı kontrol ediliyor…</div>
+    <div id="rapid360OktaBox" class="hidden" style="margin:10px 0;padding:12px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff"></div>
+    <div class="toolbar" style="gap:8px;flex-wrap:wrap">
+      <label class="field">Başlangıç<input id="rapid360SalesStart" type="date"></label>
+      <label class="field">Bitiş<input id="rapid360SalesEnd" type="date"></label>
+    </div>
+    <div class="toolbar" style="gap:8px;flex-wrap:wrap">
+      <label class="field">Mağaza
+        <select id="rapid360SalesStoreFilter">
+          <option value="340334" selected>340334 ATAK</option>
+        </select>
+      </label>
+      <label class="field">Şirket<input id="rapid360SalesCompanyFilter" value="2521" readonly></label>
+    </div>
+    <label class="field">Satış bayisi<select id="rapid360SalesXmlDealer"><option value="atak-beko">Atak Beko</option><option value="atak-istikbal">Atak İstikbal</option></select></label>
+    <div class="toolbar" style="margin-top:10px;gap:8px">
+      <button class="primary-btn" id="rapid360SalesPullBtn" type="button">Satışları oku</button>
+      <button class="ghost-btn" id="rapid360SalesXmlImportBtn" type="button" disabled>Seçilenleri aktar</button>
+    </div>
+    <details style="margin-top:10px">
+      <summary style="cursor:pointer;font-weight:700">XML dosyasından yedek</summary>
+      <p class="muted" style="margin:8px 0">Canlı çekim olmazsa Rapid’te XML indirip buraya seçin.</p>
+      <div id="rapid360SalesXmlDrop" style="margin-top:8px;padding:14px;border:2px dashed #94a3b8;border-radius:10px;background:#f8fafc">
+        <label class="field">XML dosyası<input id="rapid360SalesXmlFile" type="file" accept=".xml,.xlsx,.xls,text/xml,application/xml"></label>
+      </div>
+      <label class="field" style="margin-top:8px">veya XML yapıştırın<textarea id="rapid360SalesXmlPaste" rows="3" placeholder="&lt;Satislar&gt; … XML buraya"></textarea></label>
+      <div class="toolbar" style="margin-top:8px;gap:8px">
+        <button class="ghost-btn" id="rapid360SalesXmlPreviewBtn" type="button">XML oku</button>
+        <button class="ghost-btn" id="rapid360OktaConnectBtn" type="button">Yalnız Rapid360 aç</button>
+      </div>
+    </details>
+    <div id="rapid360SalesXmlStatus" class="status"></div>
+    <div id="rapid360NewProductsBox" class="hidden" style="margin-top:10px;padding:10px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb">
+      <b>Tüm Ürünler’de yok — kategori seçilip eklenecek</b>
+      <p class="muted" style="margin:6px 0 8px">Satıştaki bu ürünler katalogda yok. Kategorisini seçin; aktarınca Tüm Ürünler’e eklenir.</p>
+      <label class="field">Varsayılan kategori<select id="rapid360NewProductCategory"><option value="">Satır satır seç…</option></select></label>
+      <button type="button" class="ghost-btn" id="rapid360ApplyCategoryBtn" style="margin-top:6px">Tüm yenilere uygula</button>
+      <div class="table-wrap" style="margin-top:8px;max-height:180px;overflow:auto">
+        <table><thead><tr><th>Ürün</th><th>Kategori</th></tr></thead><tbody id="rapid360NewProductsTable"></tbody></table>
+      </div>
+    </div>
+    <div id="rapid360ImportedBox" class="hidden" style="margin-top:10px;padding:10px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4">
+      <b>Satışa düştü — Satışı Yap ile tamamlayın</b>
+      <p class="muted" style="margin:6px 0 0">Kasa ve stok henüz değişmedi. İçeri girip fiyat / ödeme / müşteri bilgisini düzeltebilirsiniz.</p>
+      <div id="rapid360ImportedList" style="margin-top:8px"></div>
+    </div>
+    <div id="rapid360SalesSelectHint" class="muted" style="margin-top:8px"></div>
+    <div class="table-wrap" style="margin-top:10px;max-height:280px;overflow:auto">
+      <table><thead><tr><th><input type="checkbox" id="rapid360SalesSelectAll"></th><th>Sipariş</th><th>Müşteri</th><th>Tutar</th><th>Durum</th></tr></thead><tbody id="rapid360SalesXmlTable"></tbody></table>
+    </div>
+  </div>
+</div>
+<script src="/assets/sip-call.js?v=fix-v283"></script>
+<script src="/assets/personel.js?v=fix-v283"></script>
+<script>
+(function(){
+  document.addEventListener('keydown',function(e){
+    if(!(e.ctrlKey||e.metaKey)||String(e.key||'').toLowerCase()!=='k')return;
+    var el=document.getElementById('customerSearchSale')||document.getElementById('customerSearch');
+    if(!el)return;
+    e.preventDefault();el.focus();el.select();
+  });
+})();
+</script>
 </body>
 </html>
