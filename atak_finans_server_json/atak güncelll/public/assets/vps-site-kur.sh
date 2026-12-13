@@ -27,7 +27,9 @@ if command -v nginx >/dev/null 2>&1; then
       inblk=0; blk=""
     }' | sort -u)
 fi
-CAND=$(grep -rls --include=index.html "kanepe ara" /var/www /usr/share/nginx /srv /home /root 2>/dev/null | head -5)
+GREP_OPTS="-rls --include=index.html --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=atak-yedek --exclude-dir=.cache"
+CAND=$(timeout 45 grep $GREP_OPTS "kanepe ara" /var/www /usr/share/nginx 2>/dev/null | head -5)
+[ -n "$CAND" ] || CAND=$(timeout 90 grep $GREP_OPTS "kanepe ara" /srv /root /home 2>/dev/null | head -5)
 echo "nginx root adaylari: ${ROOTS:-yok}"
 echo "eski index.html bulunan yerler:"; echo "${CAND:-yok}" | sed 's/^/  /'
 
