@@ -54,6 +54,8 @@
 .pager button:disabled{opacity:.45;cursor:default}
 .empty{grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--ink-soft)}
 .empty b{display:block;font-size:18px;color:var(--ink);margin-bottom:8px}
+.price-warn{margin:0 0 16px;padding:11px 14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:10px;
+  font-size:14px;font-weight:600;color:#92400e}
 
 @media (max-width:980px){
   .cat-body{grid-template-columns:1fr}

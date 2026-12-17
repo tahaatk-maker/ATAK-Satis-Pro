@@ -2070,8 +2070,8 @@ app.get('/health',(req,res)=>{
   res.json({
     ok:true,
     service:'atakhome-erp-v2',
-    version:'6.3.279-marka-katalog',
-    build:'fix-v282',
+    version:'6.3.280-fiyat-tazelik',
+    build:'fix-v283',
     ownerOnly:ownerOnlyEnabled(),
     storeOk:storeFileSize(STORE_PATH)>=200,
     productCount,
@@ -2139,7 +2139,8 @@ app.get('/web-api/public',(req,res)=>{ const s=readStore(); res.json({settings:{
 app.use('/web-api/public/catalog',(req,res,next)=>{
   res.setHeader('Access-Control-Allow-Origin','*');
   res.setHeader('Access-Control-Allow-Methods','GET,OPTIONS');
-  res.setHeader('Cache-Control','public, max-age=300');
+  // Fiyat her gün değiştiği için kısa önbellek: yaşlanan fiyat uzun süre takılı kalmasın
+  res.setHeader('Cache-Control','public, max-age=120');
   if(req.method==='OPTIONS')return res.sendStatus(204);
   next();
 });
@@ -2157,7 +2158,11 @@ app.get('/web-api/public/catalog/summary',(req,res)=>{
 });
 app.get('/web-api/admin/catalog-sync/status',requireAdmin,(req,res)=>{
   const s=readStore();
-  res.json({ok:true,state:s.catalogSyncState||{running:false},sources:catalogSync.catalogSummary()});
+  const sources=catalogSync.catalogSummary();
+  const warnings=sources
+    .filter(x=>x.count>0&&(x.lastError||x.priceStale))
+    .map(x=>`${x.label}: ${x.lastError||`fiyatlar ${x.priceTtlHours} saatten eski — vitrinde gizlendi`}`);
+  res.json({ok:true,state:s.catalogSyncState||{running:false},sources,warnings,runs:catalogSync.readState()});
 });
 app.post('/web-api/admin/catalog-sync/start',requireAdmin,(req,res)=>{
   const s=readStore();

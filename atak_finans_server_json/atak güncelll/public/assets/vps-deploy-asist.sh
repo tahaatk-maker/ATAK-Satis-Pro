@@ -10,8 +10,8 @@ log(){ echo "$*" | tee -a "$OUT"; }
 die(){ log "FAIL: $*"; exit 1; }
 
 BRANCH="${ATAK_BRANCH:-cursor/istikbal-katalog-vitrin-c5c2}"
-EXPECT_V="${EXPECT_HEALTH:-6.3.279-marka-katalog}"
-EXPECT_B="${EXPECT_BUILD:-fix-v282}"
+EXPECT_V="${EXPECT_HEALTH:-6.3.280-fiyat-tazelik}"
+EXPECT_B="${EXPECT_BUILD:-fix-v283}"
 
 log "=== ATAK ASIST DEPLOY ==="
 log "BRANCH=$BRANCH"

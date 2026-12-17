@@ -50,10 +50,19 @@ function writeLog(line) {
 
   try {
     const stats = await catalogSync.syncSource(source, opts);
-    writeLog(`ozet listelenen=${stats.listed} islenen=${stats.fetched} fiyatli=${stats.priced} engel=${stats.blocked} hata=${stats.failed} katalog=${stats.total}`);
+    writeLog(`ozet listelenen=${stats.listed} islenen=${stats.fetched} fiyatli=${stats.priced} fiyat_reddedilen=${stats.rejectedPrice || 0} engel=${stats.blocked} hata=${stats.failed} katalog=${stats.total || 0} yayin=${stats.published === false ? 'hayir' : 'evet'}`);
     console.log(JSON.stringify(stats, null, 1));
+
+    if (stats.published === false) {
+      console.error(`HATA: Katalog güncellenmedi — ${stats.error || 'veri doğrulamadan geçmedi'}. Eski katalog korundu; fiyatlar ${catalogSync.priceTtlHours()} saati geçince vitrinde gizlenir.`);
+      process.exit(4);
+    }
     if (stats.blocked && stats.blocked === stats.fetched) {
       console.error('UYARI: Tüm ürün sayfaları engellendi. Sunucu IP adresi markanın bot korumasına takılıyor olabilir.');
+      process.exit(3);
+    }
+    if (opts.detail && !stats.priced) {
+      console.error('UYARI: Hiç fiyat okunamadı. Vitrinde fiyat yerine "fiyat sorunuz" görünecek.');
       process.exit(3);
     }
   } catch (e) {

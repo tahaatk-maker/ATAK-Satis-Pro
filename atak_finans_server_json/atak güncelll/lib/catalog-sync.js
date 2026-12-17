@@ -56,6 +56,58 @@ function catalogPath(source) {
   return path.join(CATALOG_DIR, `${source}.json`);
 }
 
+const STATE_PATH = path.join(CATALOG_DIR, 'durum.json');
+
+// Marka fiyatları her gün değişiyor: bu yaştan eski fiyat yayınlanmaz, "fiyat sorunuz" gösterilir.
+function priceTtlHours() {
+  const h = Number(process.env.ATAK_CATALOG_PRICE_TTL_HOURS || 36);
+  return Number.isFinite(h) && h > 0 ? h : 36;
+}
+
+// Ayrıştırma hatası çoğu zaman saçma rakam üretir ("12 ay taksit" -> 12). Aralık dışı fiyat kaydedilmez.
+const PRICE_MIN = Number(process.env.ATAK_CATALOG_PRICE_MIN || 100);
+const PRICE_MAX = Number(process.env.ATAK_CATALOG_PRICE_MAX || 5000000);
+
+function isSanePrice(n) {
+  const v = Number(n);
+  return Number.isFinite(v) && v >= PRICE_MIN && v <= PRICE_MAX;
+}
+
+/** Bir ürün için yayınlanabilir fiyat: panelden girilen fiyat her zaman geçerli, çekilen fiyat yaşlanınca gizlenir. */
+function priceInfo(item, ttlHours = priceTtlHours()) {
+  const manual = Number(item.manualPrice || 0);
+  if (manual > 0) return { price: manual, status: 'manual', ageHours: 0 };
+
+  const price = Number(item.listPrice || 0);
+  if (!price) return { price: 0, status: 'none', ageHours: null };
+
+  const at = Date.parse(item.priceAt || '');
+  if (!Number.isFinite(at)) return { price: 0, status: 'stale', ageHours: null };
+
+  const ageHours = Math.round(((Date.now() - at) / 3600000) * 10) / 10;
+  if (ageHours > ttlHours) return { price: 0, status: 'stale', ageHours };
+  return { price, status: 'fresh', ageHours };
+}
+
+function readState() {
+  try {
+    const data = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeState(source, patch) {
+  ensureDir();
+  const all = readState();
+  all[source] = { ...(all[source] || {}), ...patch };
+  const tmp = `${STATE_PATH}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(all, null, 1));
+  fs.renameSync(tmp, STATE_PATH);
+  return all[source];
+}
+
 // Katalog dosyaları MB boyutunda; her istekte yeniden ayrıştırmamak için mtime'a bakan önbellek
 const cache = new Map();
 
@@ -86,6 +138,18 @@ function writeCatalog(source, items) {
   fs.writeFileSync(tmp, JSON.stringify(payload));
   fs.renameSync(tmp, catalogPath(source));
   return payload;
+}
+
+// Boş ya da yarım gelen veri mevcut kataloğu ezmesin: eski dosya olduğu gibi kalır.
+const MIN_KEEP_RATIO = Number(process.env.ATAK_CATALOG_MIN_RATIO || 0.6);
+
+function publishCatalog(source, items, previousCount) {
+  if (!items.length) return { ok: false, reason: 'bos-veri', count: 0, previousCount };
+  if (previousCount >= 5 && items.length < previousCount * MIN_KEEP_RATIO) {
+    return { ok: false, reason: 'eksik-veri', count: items.length, previousCount };
+  }
+  const saved = writeCatalog(source, items);
+  return { ok: true, count: saved.count, updatedAt: saved.updatedAt, previousCount };
 }
 
 function sleep(ms) {
@@ -245,7 +309,10 @@ function parseProductPage(html) {
 
 function mergeItem(previous, incoming) {
   const base = previous || {};
-  const price = incoming.listPrice || base.listPrice || 0;
+  // Fiyat yalnızca bu turda gerçekten okunduysa tazelenir; okunamadıysa eski fiyat kalır ama yaşı ilerler.
+  const fetched = isSanePrice(incoming.listPrice);
+  const price = fetched ? Number(incoming.listPrice) : Number(base.listPrice || 0);
+  const priceAt = fetched ? new Date().toISOString() : (base.priceAt || '');
   return {
     code: incoming.code,
     name: incoming.name || base.name || '',
@@ -257,7 +324,8 @@ function mergeItem(previous, incoming) {
     description: incoming.description || base.description || '',
     specifications: incoming.specifications && incoming.specifications.length ? incoming.specifications : base.specifications || [],
     lastmod: incoming.lastmod || base.lastmod || '',
-    priceSource: incoming.listPrice ? 'site' : base.priceSource || '',
+    priceAt,
+    priceSource: fetched ? 'site' : base.priceSource || '',
     syncedAt: new Date().toISOString(),
     // Panelden elle düzenlenen alanlar korunur
     manualName: base.manualName || '',
@@ -280,13 +348,20 @@ async function syncSource(source, opts = {}) {
   const delayMs = Math.max(Number(opts.delayMs || 0) || cfg.minDelayMs, detail ? 1000 : 0);
 
   const started = Date.now();
-  const stats = { source, started: new Date(started).toISOString(), listed: 0, fetched: 0, priced: 0, blocked: 0, failed: 0 };
+  const mode = detail ? 'detay' : 'liste';
+  const stats = { source, mode, started: new Date(started).toISOString(), listed: 0, fetched: 0, priced: 0, blocked: 0, failed: 0, rejectedPrice: 0 };
 
-  const index = await getText(cfg.sitemapIndex);
-  if (!index.ok) {
-    stats.error = `Sitemap alınamadı (HTTP ${index.status})`;
-    log(stats.error);
+  const fail = (message) => {
+    stats.error = message;
+    stats.published = false;
+    log(`HATA ${message} — mevcut katalog korundu, fiyatlar yaşlandıkça gizlenir`);
+    writeState(source, { lastRunAt: new Date().toISOString(), lastRunMode: mode, lastError: message, lastErrorAt: new Date().toISOString(), lastStats: stats });
     return stats;
+  };
+
+  const index = await getText(cfg.sitemapIndex).catch(e => ({ ok: false, status: 0, text: '', err: e.message }));
+  if (!index.ok) {
+    return fail(`Sitemap alınamadı (HTTP ${index.status || 0})`);
   }
 
   let sitemaps = parseSitemapIndex(index.text).filter(u => /\.xml/i.test(u));
@@ -297,7 +372,7 @@ async function syncSource(source, opts = {}) {
   const records = [];
   for (const sm of sitemaps) {
     if (records.length >= limit) break;
-    const res = await getText(sm);
+    const res = await getText(sm).catch(() => ({ ok: false, status: 0, text: '' }));
     if (!res.ok) {
       stats.failed += 1;
       continue;
@@ -309,6 +384,7 @@ async function syncSource(source, opts = {}) {
   const unique = records.filter(r => (seen.has(r.url) ? false : seen.add(r.url)));
   stats.listed = unique.length;
   log(`${unique.length} ürün adresi listelendi`);
+  if (!unique.length) return fail('Sitemap ürün adresi vermedi (boş veri)');
 
   const previous = readCatalog(source);
   const byCode = new Map(previous.items.map(i => [i.code, i]));
@@ -348,9 +424,12 @@ async function syncSource(source, opts = {}) {
         } else {
           const parsed = parseProductPage(page.text);
           if (parsed.name) incoming.name = parsed.name.replace(/\s*[-|·]\s*İstikbal.*$/i, '').trim() || incoming.name;
-          if (parsed.price) {
+          if (parsed.price && isSanePrice(parsed.price)) {
             incoming.listPrice = parsed.price;
             stats.priced += 1;
+          } else if (parsed.price) {
+            stats.rejectedPrice += 1;
+            log(`fiyat yok sayıldı (${parsed.price}) ${rec.url}`);
           }
           if (parsed.description) incoming.description = parsed.description;
           if (parsed.specs.length) incoming.specifications = parsed.specs;
@@ -370,10 +449,36 @@ async function syncSource(source, opts = {}) {
   }
 
   const items = [...byCode.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-  const saved = writeCatalog(source, items);
+  const saved = publishCatalog(source, items, previous.items.length);
   stats.total = saved.count;
+  stats.published = saved.ok;
   stats.durationMs = Date.now() - started;
   stats.finished = new Date().toISOString();
+
+  if (!saved.ok) {
+    stats.error = saved.reason === 'bos-veri'
+      ? 'Veri boş geldi — katalog güncellenmedi'
+      : `Veri eksik geldi (${saved.count}/${saved.previousCount}) — katalog güncellenmedi`;
+    log(`HATA ${stats.error}`);
+    writeState(source, {
+      lastRunAt: stats.finished, lastRunMode: mode, lastError: stats.error, lastErrorAt: stats.finished, lastStats: stats
+    });
+    return stats;
+  }
+
+  // Detay turunda hiç fiyat okunamadıysa fiyat tarafı başarılı sayılmaz; yaşlanan fiyatlar gizlenir.
+  const priceOk = detail && stats.priced > 0;
+  const patch = {
+    lastRunAt: stats.finished, lastRunMode: mode, lastOkAt: stats.finished, lastStats: stats, lastError: '', lastErrorAt: ''
+  };
+  if (priceOk) patch.lastPriceOkAt = stats.finished;
+  if (detail && !stats.priced) {
+    patch.lastError = `Hiç fiyat okunamadı (${stats.blocked} sayfa engellendi) — fiyatlar gizli kalacak`;
+    patch.lastErrorAt = stats.finished;
+    log(`UYARI ${patch.lastError}`);
+  }
+  writeState(source, patch);
+
   log(`bitti · ${stats.fetched} ürün işlendi · ${stats.priced} fiyat · ${stats.blocked} engellendi · katalog ${saved.count}`);
   return stats;
 }
@@ -419,50 +524,122 @@ async function syncBekoViaService(urls, opts = {}) {
   }
 
   const items = [...byCode.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-  stats.total = writeCatalog('beko', items).count;
+  const saved = publishCatalog('beko', items, previous.items.length);
+  stats.total = saved.count;
+  stats.published = saved.ok;
+  const now = new Date().toISOString();
+  if (!saved.ok) {
+    stats.error = saved.reason === 'bos-veri'
+      ? 'Veri boş geldi — katalog güncellenmedi'
+      : `Veri eksik geldi (${saved.count}/${saved.previousCount}) — katalog güncellenmedi`;
+    log(`HATA ${stats.error}`);
+    writeState('beko', { lastRunAt: now, lastRunMode: 'servis', lastError: stats.error, lastErrorAt: now, lastStats: stats });
+    return stats;
+  }
+  writeState('beko', {
+    lastRunAt: now, lastRunMode: 'servis', lastOkAt: now, lastStats: stats,
+    ...(stats.priced > 0 ? { lastPriceOkAt: now, lastError: '', lastErrorAt: '' } : { lastError: 'Hiç fiyat okunamadı — fiyatlar gizli kalacak', lastErrorAt: now })
+  });
   return stats;
 }
 
-/** Vitrin için: tüm kaynakların kataloğu, filtreli ve sayfalı. */
+/**
+ * Vitrin için: tüm kaynakların kataloğu, filtreli ve sayfalı.
+ * Fiyat yalnızca tazeyse yayınlanır; yaşlanan fiyat 0 döner ve vitrinde "fiyat sorunuz" görünür.
+ */
 function listCatalog({ source = '', category = '', q = '', page = 1, per = 24, onlyPriced = false, onlyWithImage = true } = {}) {
   const sources = source ? [source] : Object.keys(SOURCES);
+  const ttl = priceTtlHours();
   let items = [];
   for (const s of sources) items = items.concat(readCatalog(s).items.map(i => ({ ...i, source: s })));
 
   items = items.filter(i => !i.hidden);
   if (onlyWithImage) items = items.filter(i => (i.images || []).length > 0);
-  if (onlyPriced) items = items.filter(i => Number(i.manualPrice || i.listPrice || 0) > 0);
   if (category) items = items.filter(i => i.category === category);
   if (q) {
     const needle = String(q).toLocaleLowerCase('tr-TR');
     items = items.filter(i => `${i.name} ${i.brand} ${i.code}`.toLocaleLowerCase('tr-TR').includes(needle));
   }
 
+  const priced = items.map(i => ({ item: i, p: priceInfo(i, ttl) }));
+  const fresh = priced.filter(x => x.p.price > 0).length;
+  const stale = priced.filter(x => x.p.status === 'stale').length;
+  const visible = onlyPriced ? priced.filter(x => x.p.price > 0) : priced;
+
   const perPage = Math.min(Math.max(Number(per) || 24, 1), 60);
   const pageNo = Math.max(Number(page) || 1, 1);
-  const total = items.length;
-  const slice = items.slice((pageNo - 1) * perPage, pageNo * perPage).map(i => ({
+  const total = visible.length;
+  const slice = visible.slice((pageNo - 1) * perPage, pageNo * perPage).map(({ item: i, p }) => ({
     code: i.code,
     name: i.manualName || i.name,
     brand: i.brand,
     category: i.category,
     image: (i.images || [])[0] || '',
     images: (i.images || []).slice(0, 6),
-    price: Number(i.manualPrice || i.listPrice || 0),
+    price: p.price,
+    priceStatus: p.status,
+    priceAgeHours: p.ageHours,
     source: i.source,
     url: i.url
   }));
 
-  return { total, page: pageNo, per: perPage, pages: Math.ceil(total / perPage) || 1, items: slice };
+  return {
+    total,
+    page: pageNo,
+    per: perPage,
+    pages: Math.ceil(total / perPage) || 1,
+    items: slice,
+    meta: {
+      priceTtlHours: ttl,
+      withPrice: fresh,
+      stalePrice: stale,
+      note: stale > 0 && fresh === 0
+        ? 'Fiyatlar güncellenemedi; güncel fiyat için bize sorun.'
+        : ''
+    }
+  };
 }
 
 function catalogSummary() {
+  const ttl = priceTtlHours();
+  const state = readState();
   return Object.keys(SOURCES).map(s => {
     const c = readCatalog(s);
+    const st = state[s] || {};
     const withImage = c.items.filter(i => (i.images || []).length).length;
-    const withPrice = c.items.filter(i => Number(i.manualPrice || i.listPrice || 0) > 0).length;
-    return { source: s, label: SOURCES[s].label, count: c.items.length, withImage, withPrice, updatedAt: c.updatedAt };
+    let withPrice = 0;
+    let stalePrice = 0;
+    for (const i of c.items) {
+      const p = priceInfo(i, ttl);
+      if (p.price > 0) withPrice += 1;
+      else if (p.status === 'stale') stalePrice += 1;
+    }
+    const lastPriceOkAt = st.lastPriceOkAt || '';
+    const priceAgeHours = lastPriceOkAt
+      ? Math.round(((Date.now() - Date.parse(lastPriceOkAt)) / 3600000) * 10) / 10
+      : null;
+    return {
+      source: s,
+      label: SOURCES[s].label,
+      count: c.items.length,
+      withImage,
+      withPrice,
+      stalePrice,
+      updatedAt: c.updatedAt,
+      priceTtlHours: ttl,
+      lastRunAt: st.lastRunAt || '',
+      lastOkAt: st.lastOkAt || '',
+      lastPriceOkAt,
+      priceAgeHours,
+      priceStale: priceAgeHours != null ? priceAgeHours > ttl : withPrice === 0,
+      lastError: st.lastError || '',
+      lastErrorAt: st.lastErrorAt || ''
+    };
   });
 }
 
-module.exports = { syncSource, syncBekoViaService, listCatalog, catalogSummary, readCatalog, writeCatalog, SOURCES, parseProductPage, parsePrice, slugToName, guessCategory };
+module.exports = {
+  syncSource, syncBekoViaService, listCatalog, catalogSummary, readCatalog, writeCatalog, publishCatalog,
+  readState, writeState, priceInfo, priceTtlHours, isSanePrice,
+  SOURCES, parseProductPage, parsePrice, slugToName, guessCategory
+};

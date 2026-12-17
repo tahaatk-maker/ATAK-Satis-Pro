@@ -94,10 +94,11 @@
     return v.toLocaleString('tr-TR', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) + ' ₺';
   }
 
+  // Fiyat ancak panelden taze geldiyse gösterilir; eski/eksik fiyat yerine her zaman "fiyat sorunuz"
   function card(p) {
     var price = p.price > 0
       ? money(p.price) + '<small>Peşin fiyat · taksit için sorun</small>'
-      : 'Fiyat için sorun<small>Aynı gün cevap</small>';
+      : 'Fiyat için sorun<small>' + (p.priceStatus === 'stale' ? 'Fiyat güncelleniyor' : 'Aynı gün cevap') + '</small>';
     return '<article class="pc">' +
       '<div class="ph"><img src="' + esc(p.image) + '" alt="' + esc(p.name) + '" loading="lazy" onerror="this.style.display=\'none\'"></div>' +
       '<div class="bd"><div class="br">' + esc(p.brand || '') + '</div>' +
@@ -143,12 +144,17 @@
         if (!data || !data.items) throw new Error('katalog yok');
         document.getElementById('resultInfo').textContent =
           data.total.toLocaleString('tr-TR') + ' ürün' + (data.pages > 1 ? ' · sayfa ' + data.page + '/' + data.pages : '');
+        var warn = document.getElementById('priceWarn');
+        var note = (data.meta && data.meta.note) || '';
+        warn.textContent = note;
+        warn.hidden = !note;
         document.getElementById('grid').innerHTML = data.items.length
           ? data.items.map(card).join('')
           : '<div class="empty"><b>Bu filtrede ürün bulunamadı</b>Aramayı değiştirin ya da WhatsApp\'tan sorun.</div>';
         renderPager(data);
       })
       .catch(function () {
+        document.getElementById('priceWarn').hidden = true;
         document.getElementById('resultInfo').textContent = 'Katalog şu anda yüklenemedi.';
         document.getElementById('grid').innerHTML =
           '<div class="empty"><b>Ürün listesi geçici olarak kapalı</b>Aradığınız ürünü WhatsApp\'tan yazın, hemen dönelim.</div>';
