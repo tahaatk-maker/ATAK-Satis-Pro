@@ -72,6 +72,10 @@ for f in index.html site.css site.js katalog.css katalog.js urunler.html img/her
 done
 
 line "5/5 MARKA KATALOGU"
+if [ "${ATAK_SKIP_CATALOG:-0}" = "1" ]; then
+  echo "atlandi (katalog adimi ayrica calisacak)"
+  APP="-"
+else
 APP=""
 if command -v pm2 >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
   PM_CWD=$(pm2 jlist 2>/dev/null | python3 -c '
@@ -87,7 +91,7 @@ fi
   [ -f "$d/tools/katalog-senkron.js" ] && APP="$d" && break
 done
 if [ -z "$APP" ]; then
-  echo "UYARI: panelde tools/katalog-senkron.js yok; once panel deploy edilmeli (fix-v282)."
+  echo "UYARI: panelde tools/katalog-senkron.js yok; once panel deploy edilmeli."
 else
   echo "APP=$APP"
   cd "$APP" || die "app klasorune girilemedi"
@@ -97,6 +101,7 @@ else
   cp /tmp/atak-cron.txt /tmp/atak-cron-new.txt 2>/dev/null || : > /tmp/atak-cron-new.txt
   echo "$LINE" >> /tmp/atak-cron-new.txt
   crontab /tmp/atak-cron-new.txt && echo "gunluk cron 04:30 kuruldu"
+fi
 fi
 
 line "DOGRULAMA"
